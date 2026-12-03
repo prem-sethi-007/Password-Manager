@@ -1,0 +1,19 @@
+# Render Blueprint: one web service that serves the React app and the API from one address.
+# Secrets (MONGO_URI, ENCRYPTION_KEY) are typed into Render's dashboard, never stored here.
+services:
+  - type: web
+    name: passop
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build && npm ci --prefix backend --omit=dev
+    startCommand: node backend/server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: DB_NAME
+        value: passop
