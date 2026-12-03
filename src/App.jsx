@@ -43,9 +43,6 @@ function App() {
   return (
     <>
       <Navbar user={user} onLogout={logout} />
-      <p role="note" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-        Demo project: please don't store real passwords here.
-      </p>
       <div>
         {user === undefined && <p className="min-h-screen py-12 text-center text-slate-600">Loading…</p>}
         {user === null && <AuthForm onLogin={login} initialError={startError} />}

@@ -57,9 +57,3 @@ test('a server that cannot be reached is reported on the login form', async () =
   render(<App />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server')
 })
-
-test('always warns that this is a demo, logged in or not', async () => {
-  api.getCurrentUser.mockResolvedValue(null)
-  render(<App />)
-  expect(await screen.findByRole('note')).toHaveTextContent("Demo project: please don't store real passwords here.")
-})
