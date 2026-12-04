@@ -62,9 +62,13 @@ function buildApp(settings, { staticDir } = {}) {
 
   // A paused function cannot close idle connections, so on Vercel they are closed after
   // 5 idle seconds, and attachDatabasePool keeps the function awake until that happens.
+  // If MongoDB cannot be reached, give up after 10 seconds instead of 30, so the visitor
+  // gets an answer and the next request tries again.
   const client = new MongoClient(
     settings.mongoUri,
-    settings.serverless ? { maxPoolSize: 10, maxIdleTimeMS: 5000 } : {},
+    settings.serverless
+      ? { maxPoolSize: 10, maxIdleTimeMS: 5000, serverSelectionTimeoutMS: 10_000 }
+      : {},
   )
   if (settings.serverless) attachDatabasePool(client)
 
