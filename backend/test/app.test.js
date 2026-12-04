@@ -27,6 +27,7 @@ test.before(async () => {
     collection,
     users,
     sessions: client.db(DB_NAME).collection('sessions'),
+    attempts: client.db(DB_NAME).collection('loginAttempts'),
     key: parseKey(crypto.randomBytes(32).toString('hex')),
     allowedOrigins: [ORIGIN],
   })

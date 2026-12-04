@@ -42,33 +42,46 @@ function readToken(req) {
   }
 }
 
-async function ensureIndexes({ users, sessions }) {
-  await users.createIndex({ username: 1 }, { unique: true })
-  // MongoDB removes sessions by itself once they expire.
-  await sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+async function ensureIndexes({ users, sessions, attempts }) {
+  await Promise.all([
+    users.createIndex({ username: 1 }, { unique: true }),
+    // MongoDB removes sessions and old login counts by itself once they expire.
+    sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    attempts.createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }),
+  ])
 }
 
-// Counts login attempts per address and username. Kept in memory, so a restart clears it.
-function createLimiter() {
-  const attempts = new Map()
+// Counts login attempts per address and username. The counts live in MongoDB, not in memory,
+// so every copy of the server shares them: on Vercel each request may reach a different copy,
+// and copies start and stop all the time. Only a hash of the address and username is stored.
+function createLimiter(attempts) {
   return {
     // Counts the attempt before the password is checked, so parallel guesses are all counted.
-    // Returns the seconds to wait, or 0 if the attempt may go ahead.
-    take(id) {
-      const now = Date.now()
-      for (const [key, entry] of attempts) if (entry.resetAt <= now) attempts.delete(key)
-      const entry = attempts.get(id) || { count: 0, resetAt: now + LOCK_MS }
-      attempts.set(id, entry)
-      entry.count += 1
+    // Resolves to the seconds to wait, or 0 if the attempt may go ahead.
+    async take(id) {
+      const now = new Date()
+      const counting = { $gt: ['$resetAt', now] }
+      // One atomic update: add 1 to a count that is still running, or start a new
+      // 15-minute count. Parallel requests therefore never read the same old number.
+      const entry = await attempts.findOneAndUpdate(
+        { _id: hashToken(id) },
+        [{
+          $set: {
+            count: { $cond: [counting, { $add: ['$count', 1] }, 1] },
+            resetAt: { $cond: [counting, '$resetAt', new Date(now.getTime() + LOCK_MS)] },
+          },
+        }],
+        { upsert: true, returnDocument: 'after' },
+      )
       return entry.count > MAX_ATTEMPTS ? Math.ceil((entry.resetAt - now) / 1000) : 0
     },
-    clear: (id) => attempts.delete(id),
+    clear: (id) => attempts.deleteOne({ _id: hashToken(id) }),
   }
 }
 
-function createAuth({ users, sessions, secureCookie = false }) {
+function createAuth({ users, sessions, attempts, secureCookie = false }) {
   const router = express.Router()
-  const limiter = createLimiter()
+  const limiter = createLimiter(attempts)
   const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: secureCookie, path: '/' }
   // Checked when the username does not exist, so both cases take about as long.
   const dummyHash = hashPassword(crypto.randomBytes(16).toString('hex'))
@@ -134,7 +147,7 @@ function createAuth({ users, sessions, secureCookie = false }) {
     }
 
     const attemptId = `${req.ip} ${input.username}`
-    const wait = limiter.take(attemptId)
+    const wait = await limiter.take(attemptId)
     if (wait) {
       res.set('Retry-After', String(wait))
       return res.status(429).json({
@@ -146,7 +159,7 @@ function createAuth({ users, sessions, secureCookie = false }) {
     const matches = await verifyPassword(input.password, user ? user.passwordHash : await dummyHash)
     if (!user || !matches) return wrong()
 
-    limiter.clear(attemptId)
+    await limiter.clear(attemptId)
     await startSession(res, user)
     res.json({ username: user.username })
   })
