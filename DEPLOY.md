@@ -80,7 +80,7 @@ The function runs in Mumbai (`"regions": ["bom1"]` in `vercel.json`), close to a
 
 ## 5. Check that it works
 
-1. Open `https://<your-project>.vercel.app/api/health`. It should show `{"status":"ok"}`. This also shows that `vercel.json` sends `/api` requests to the function.
+1. Open `https://<your-project>.vercel.app/api/health`. It should show `{"status":"ok"}`. This also shows that `vercel.json` sends `/api` requests to the function, and that the function connected to MongoDB: on Vercel the API answers only once it has.
 2. Open the site, create an account with test data, then add, copy, edit and delete an entry.
 3. Refresh the page: you should still be logged in. Log out and back in.
 4. If something fails, open the project on Vercel and check **Logs**.
@@ -106,12 +106,14 @@ Both hosts can use the same database, so accounts and saved passwords carry over
 
 Changes to environment variables apply only to new deployments: after changing one, open **Deployments**, then click **⋯ → Redeploy** on the latest one.
 
+When the API cannot start, every `/api` request answers `500` with `{"message":"Server error"}`, and **Logs** shows the reason in a line that starts with `Could not start the app:`. The next request tries again, so a short MongoDB outage fixes itself.
+
 | What you see | Likely cause |
 |--------------|--------------|
-| `/api/...` returns `500` or `FUNCTION_INVOCATION_FAILED`, and the log says `ENCRYPTION_KEY must be 64 hex characters` | `ENCRYPTION_KEY` is missing or wrong |
+| Log: `ENCRYPTION_KEY must be 64 hex characters` | `ENCRYPTION_KEY` is missing or wrong |
 | Log: `MONGO_URI is not set` | Add `MONGO_URI` under **Settings → Environment Variables** |
-| Log: `querySrv ENOTFOUND` or `bad auth` | The connection string or its password is wrong |
-| Requests take about 30 seconds, then fail with `Server selection timed out` | Atlas **Network Access** doesn't allow `0.0.0.0/0` |
+| Log: `Authentication failed`, `bad auth` or `querySrv ENOTFOUND` | The connection string or its password is wrong. Copy it again, with no spaces around it |
+| Log: `Server selection timed out` (after about 10 seconds) | Atlas **Network Access** doesn't allow `0.0.0.0/0` |
 | Saved passwords show as unreadable | `ENCRYPTION_KEY` is not the one they were saved with |
 | "Origin not allowed" | The site was opened from an address the app does not know, such as a second custom domain. Set `FRONTEND_ORIGIN` to every address it is opened from, separated by commas |
 | `/api/...` returns the app's page or Vercel's 404 page | `vercel.json` is missing from the repository root, or the project's settings override it |

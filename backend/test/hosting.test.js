@@ -68,12 +68,13 @@ test.describe('the Vercel entry point', () => {
   let app, server, base, cookie
 
   // Vercel calls the exported app as a plain (req, res) handler, like an http server does.
+  // It starts with a wrong database password, which the first test then corrects.
   test.before(async () => {
     Object.assign(process.env, {
       VERCEL: '1',
       VERCEL_PROJECT_PRODUCTION_URL: 'passop.vercel.app',
       VERCEL_URL: 'passop-abc123.vercel.app',
-      MONGO_URI,
+      MONGO_URI: MONGO_URI.replace('mongodb://', 'mongodb://nobody:wrong-password@') + '/?authSource=admin',
       DB_NAME,
       ENCRYPTION_KEY: KEY,
     })
@@ -100,7 +101,15 @@ test.describe('the Vercel entry point', () => {
       body: raw ?? (body && JSON.stringify(body)),
     })
 
-  test('the health check answers', async () => {
+  test('a failed connection is logged, and the next request tries again', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {})
+    const failed = await fetch(`${base}/api/health`)
+    assert.equal(failed.status, 500)
+    assert.deepEqual(await failed.json(), { message: 'Server error' })
+    assert.match(String(logged.mock.calls[0]?.arguments), /Authentication failed/)
+
+    // The setting is fixed: no restart is needed.
+    process.env.MONGO_URI = MONGO_URI
     const res = await fetch(`${base}/api/health`)
     assert.equal(res.status, 200)
     assert.deepEqual(await res.json(), { status: 'ok' })
