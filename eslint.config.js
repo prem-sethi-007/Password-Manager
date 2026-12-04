@@ -36,6 +36,12 @@ export default defineConfig([
     rules: { 'no-unused-vars': unusedVars },
   },
   {
+    // The Vercel function runs in Node.
+    files: ['api/**/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
     // Build and lint settings.
     files: ['*.config.js'],
     languageOptions: { globals: globals.node },

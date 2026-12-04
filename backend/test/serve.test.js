@@ -31,6 +31,7 @@ async function start(options = {}) {
     collection: db.collection('passwords'),
     users: db.collection('users'),
     sessions: db.collection('sessions'),
+    attempts: db.collection('loginAttempts'),
     key: parseKey(crypto.randomBytes(32).toString('hex')),
     allowedOrigins: [ORIGIN],
     staticDir,

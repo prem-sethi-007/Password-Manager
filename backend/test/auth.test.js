@@ -13,7 +13,7 @@ const ORIGIN = 'http://localhost:5173'
 const PASSWORD = 'correct-horse-demo'
 const entry = { site: 'https://example.com', username: 'demo-user', password: 'demo-secret-value' }
 
-let client, entries, users, sessions, server, base
+let client, entries, users, sessions, attempts, server, base
 
 test.before(async () => {
   client = new MongoClient(MONGO_URI, { serverSelectionTimeoutMS: 3000 })
@@ -22,11 +22,13 @@ test.before(async () => {
   entries = db.collection('passwords')
   users = db.collection('users')
   sessions = db.collection('sessions')
-  await ensureIndexes({ users, sessions })
+  attempts = db.collection('loginAttempts')
+  await ensureIndexes({ users, sessions, attempts })
   const app = createApp({
     collection: entries,
     users,
     sessions,
+    attempts,
     key: parseKey(crypto.randomBytes(32).toString('hex')),
     allowedOrigins: [ORIGIN],
   })
@@ -233,4 +235,56 @@ test('another website cannot log in or use a session', async () => {
     body: { username: 'someone', password: PASSWORD },
   })
   assert.equal(other.status, 403)
+})
+
+test('the login count is shared by every copy of the server', async () => {
+  // On Vercel, requests from one visitor can reach different copies of the server.
+  const otherCopy = createApp({
+    collection: entries,
+    users,
+    sessions,
+    attempts,
+    key: parseKey(crypto.randomBytes(32).toString('hex')),
+    allowedOrigins: [ORIGIN],
+  }).listen(0, '127.0.0.1')
+  await new Promise((resolve) => otherCopy.once('listening', resolve))
+  try {
+    const username = unique()
+    await register(username)
+    for (let i = 0; i < 5; i++) await login(username, 'wrong-password')
+    const res = await fetch(`http://127.0.0.1:${otherCopy.address().port}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password: PASSWORD }),
+    })
+    assert.equal(res.status, 429)
+  } finally {
+    otherCopy.close()
+  }
+})
+
+test('stored login counts hold no address or username, and expire by themselves', async () => {
+  const username = unique()
+  await login(username, 'wrong-password')
+  const stored = JSON.stringify(await attempts.find({}).toArray())
+  assert.ok(!stored.includes(username))
+  assert.ok(!stored.includes('127.0.0.1'))
+
+  const ttl = (await attempts.indexes()).find((index) => index.key.resetAt === 1)
+  assert.equal(ttl.expireAfterSeconds, 0)
+  const latest = await attempts.find({}).sort({ resetAt: -1 }).limit(1).next()
+  const minutesLeft = (latest.resetAt - Date.now()) / 60_000
+  assert.ok(minutesLeft > 14 && minutesLeft <= 15, String(minutesLeft))
+})
+
+test('once the 15 minutes are over, the count starts again', async () => {
+  const username = unique()
+  await register(username)
+  for (let i = 0; i < 6; i++) await login(username, 'wrong-password')
+  assert.equal((await login(username)).status, 429)
+
+  // MongoDB deletes old counts about once a minute, so an expired one may still be there.
+  await attempts.updateMany({}, { $set: { resetAt: new Date(Date.now() - 1000) } })
+  assert.equal((await login(username, 'wrong-password')).status, 401)
+  assert.equal((await login(username)).status, 200)
 })

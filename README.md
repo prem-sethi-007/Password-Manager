@@ -2,14 +2,14 @@
 
 A full-stack (MERN) password manager. Add, view, copy, edit and delete logins from a React interface; an Express API stores them in MongoDB with the passwords encrypted.
 
-**Live demo:** _add your Render link here after deploying_ (free hosting: the first visit after a quiet spell can take up to a minute). Use test data only.
+**Live demo:** _add your Vercel link here after deploying_. Use test data only.
 
 ## Features
 
 - Sign up, log in and log out; each account sees only its own entries
 - Account passwords hashed with scrypt and a fresh salt
 - Sessions in an `httpOnly`, `SameSite=Strict` cookie that end after 24 hours
-- Five failed logins for a username pause further attempts for 15 minutes
+- Five failed logins for a username pause further attempts for 15 minutes (counted in MongoDB, so every server copy shares the count)
 - Add, list and delete saved logins
 - Copy the username or password on its own
 - Edit the website, username or password in place, with a label on every icon
@@ -21,6 +21,7 @@ A full-stack (MERN) password manager. Add, view, copy, edit and delete logins fr
 
 - **Frontend:** React, Vite, Tailwind CSS, react-toastify
 - **Backend:** Node.js, Express, MongoDB (official driver)
+- **Hosting:** Vercel (the React build on Vercel's CDN, the API as a serverless function) and MongoDB Atlas
 - **Tests:** Node's built-in test runner (backend), Vitest and React Testing Library (frontend)
 
 ## Run it locally
@@ -55,7 +56,13 @@ Open http://localhost:5173 and create an account. Vite forwards every `/api` req
 
 ## Deploy
 
-See [DEPLOY.md](DEPLOY.md): one Render web service for the app and API, with MongoDB Atlas as the database, both on free plans.
+See [DEPLOY.md](DEPLOY.md): Vercel serves the React app and runs the API as a serverless function, with MongoDB Atlas as the database, both on free plans. The same code can also run as one Render web service (`render.yaml`).
+
+How the code is split for this:
+
+- `backend/app.js` builds the Express app; `backend/setup.js` reads the settings and connects it to MongoDB.
+- `backend/server.js` runs it as a normal server (on your computer and on Render).
+- `api/index.js` hands it to Vercel as a function; `vercel.json` sends `/api/...` requests there and every other page address to the React app.
 
 ## API
 
@@ -77,14 +84,14 @@ Invalid input returns `400`, an unknown id `404`, a request from another website
 
 ## Tests and checks
 
-**Backend** (43 tests, needs MongoDB running). They use a temporary database and drop it when they finish, and cover the API, logins, serving the built app and running behind a proxy.
+**Backend** (57 tests, needs MongoDB running). They use a temporary database and drop it when they finish, and cover the API, logins, serving the built app, running behind a proxy, the settings for each host and the Vercel entry point.
 
 ```bash
 cd backend
 npm test
 ```
 
-**Frontend** (45 tests with Vitest and React Testing Library, no backend or browser needed), from the project root:
+**Frontend** (44 tests with Vitest and React Testing Library, no backend or browser needed), from the project root:
 
 ```bash
 npm test
@@ -105,6 +112,5 @@ This is a learning project. Do not use it for real accounts.
 - The server holds the encryption key, so whoever runs the server can read every saved entry.
 - Only saved passwords are encrypted. Site addresses and usernames are stored as plain text.
 - Accounts have no password reset, email check or second factor.
-- The failed-login count is kept in memory and resets when the server restarts.
-- Locally the server listens only on `127.0.0.1`. Anywhere else, serve it over HTTPS with `COOKIE_SECURE=true` (on Render this is automatic).
+- Locally the server listens only on `127.0.0.1`. Anywhere else, serve it over HTTPS with `COOKIE_SECURE=true` (on Vercel and Render this is automatic).
 - The app and API must be served from the same address, or the browser will not send the cookie.
