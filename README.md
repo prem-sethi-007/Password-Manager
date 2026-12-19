@@ -2,7 +2,9 @@
 
 A full-stack (MERN) password manager. Add, view, copy, edit and delete logins from a React interface; an Express API stores them in MongoDB with the passwords encrypted.
 
-**Live demo:** _add your Vercel link here after deploying_. Use test data only.
+**Live demo:** [passop-pied.vercel.app](https://passop-pied.vercel.app)
+
+![PassOP vault showing saved logins with the passwords hidden](docs/passop-vault.png)
 
 ## Features
 
