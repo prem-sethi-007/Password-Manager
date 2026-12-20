@@ -264,6 +264,7 @@ test('the login count is shared by every copy of the server', async () => {
 })
 
 test('stored login counts hold no address or username, and expire by themselves', async () => {
+  await attempts.deleteMany({}) // the sign-ups of earlier tests are counted here too
   const username = unique()
   await login(username, 'wrong-password')
   const stored = JSON.stringify(await attempts.find({}).toArray())

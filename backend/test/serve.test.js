@@ -112,6 +112,28 @@ test('without a build, only the API is served', async () => {
   assert.equal((await fetch(`${apiOnly}/api/health`)).status, 200)
 })
 
+test('new accounts are limited per visitor', async () => {
+  const proxied = await start({ trustProxy: 1, signUpLimit: 2 })
+  const signUp = (ip, username, password = 'correct-horse-demo') =>
+    fetch(`${proxied}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+      body: JSON.stringify({ username, password }),
+    })
+
+  // A sign-up refused for a short password does not use up the limit.
+  assert.equal((await signUp('203.0.113.30', 'limit_one', 'short')).status, 400)
+  assert.equal((await signUp('203.0.113.30', 'limit_one')).status, 201)
+  assert.equal((await signUp('203.0.113.30', 'limit_two')).status, 201)
+
+  const blocked = await signUp('203.0.113.30', 'limit_three')
+  assert.equal(blocked.status, 429)
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0)
+  assert.match((await blocked.json()).message, /Too many new accounts/)
+  // Someone else can still sign up, also with the name that was refused.
+  assert.equal((await signUp('198.51.100.40', 'limit_three')).status, 201)
+})
+
 test('behind a proxy, login attempts are counted per real visitor', async () => {
   const proxied = await start({ trustProxy: 1 })
   const login = (ip, password) =>

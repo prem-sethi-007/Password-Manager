@@ -12,6 +12,7 @@ A full-stack (MERN) password manager. Add, view, copy, edit and delete logins fr
 - Account passwords hashed with scrypt and a fresh salt
 - Sessions in an `httpOnly`, `SameSite=Strict` cookie that end after 24 hours
 - Five failed logins for a username pause further attempts for 15 minutes (counted in MongoDB, so every server copy shares the count)
+- At most 20 new accounts per hour from one address
 - Add, list and delete saved logins
 - Copy the username or password on its own
 - Edit the website, username or password in place, with a label on every icon
@@ -82,18 +83,18 @@ All routes are under `/api`. Entry routes need a logged-in session and return `4
 | PATCH | `/api/passwords/:id` | any of `{ site, username, password }` | `200`, the updated entry |
 | DELETE | `/api/passwords/:id` | none | `204` |
 
-Invalid input returns `400`, an unknown id `404`, a request from another website `403`, too many login attempts `429` and a body over 10 KB `413`, each with a `message`. Responses are sent with `Cache-Control: no-store`, so the browser does not keep decrypted passwords on disk.
+Invalid input returns `400`, an unknown id `404`, a request from another website `403`, too many login attempts or new accounts `429` and a body over 10 KB `413`, each with a `message`. Responses are sent with `Cache-Control: no-store`, so the browser does not keep decrypted passwords on disk.
 
 ## Tests and checks
 
-**Backend** (57 tests, needs MongoDB running). They use a temporary database and drop it when they finish, and cover the API, logins, serving the built app, running behind a proxy, the settings for each host and the Vercel entry point.
+**Backend** (59 tests, needs MongoDB running). They use a temporary database and drop it when they finish, and cover the API, logins, serving the built app, running behind a proxy, the settings for each host and the Vercel entry point.
 
 ```bash
 cd backend
 npm test
 ```
 
-**Frontend** (44 tests with Vitest and React Testing Library, no backend or browser needed), from the project root:
+**Frontend** (48 tests with Vitest and React Testing Library, no backend or browser needed), from the project root:
 
 ```bash
 npm test

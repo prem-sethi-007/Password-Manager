@@ -101,7 +101,7 @@ test('invalid input is rejected and nothing is stored', async () => {
   const bad = [
     {},
     { ...sample, site: '' },
-    { ...sample, username: 'abc' },
+    { ...sample, username: '   ' },
     { ...sample, password: '    ' },
     { ...sample, password: { $ne: null } },
     { ...sample, site: 'x'.repeat(2001) },
@@ -113,6 +113,12 @@ test('invalid input is rejected and nothing is stored', async () => {
     assert.equal(typeof (await res.json()).message, 'string')
   }
   assert.equal(await collection.countDocuments(), 0)
+})
+
+test('a short username can be saved', async () => {
+  const res = await post({ ...sample, username: 'raj' })
+  assert.equal(res.status, 201)
+  assert.equal((await list())[0].username, 'raj')
 })
 
 test('only the three known fields are stored', async () => {
@@ -191,7 +197,7 @@ test('invalid edits are rejected and change nothing', async () => {
     {},
     { admin: true },
     { site: '' },
-    { username: 'abc' },
+    { username: '   ' },
     { password: '    ' },
     { password: null },
     { username: 'valid-name', password: 'x' },

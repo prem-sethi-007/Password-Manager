@@ -24,7 +24,7 @@ const MIN_LENGTH = 4
 // Returns a message, or null when the entry is fine.
 export function checkEntry({ site, username, password }) {
   if (site.trim().length < MIN_LENGTH) return `Website must be at least ${MIN_LENGTH} characters`
-  if (username.trim().length < MIN_LENGTH) return `Username must be at least ${MIN_LENGTH} characters`
+  if (username.trim().length === 0) return 'Username is required'
   // Spaces can be part of a password, but a password of only spaces is refused.
   if (password.trim().length === 0 || password.length < MIN_LENGTH) {
     return `Password must be at least ${MIN_LENGTH} characters`
