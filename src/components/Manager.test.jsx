@@ -57,6 +57,40 @@ describe('list', () => {
     expect(await screen.findByText(/Cannot reach the server/)).toBeInTheDocument()
   })
 
+  test('does not call the list empty while it is still loading', async () => {
+    api.getPasswords.mockReturnValue(new Promise(() => {}))
+    render(<Manager />)
+    expect(screen.getByText('Loading your passwords…')).toBeInTheDocument()
+    expect(screen.queryByText('No passwords to show')).not.toBeInTheDocument()
+  })
+
+  test('does not call the list empty when it could not be loaded, and can try again', async () => {
+    api.getPasswords.mockRejectedValueOnce(new Error('The server is not responding.'))
+    const user = userEvent.setup()
+    render(<Manager />)
+    expect(await screen.findByText('Your passwords could not be loaded.')).toBeInTheDocument()
+    expect(screen.queryByText('No passwords to show')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('demo-user')).toBeInTheDocument()
+    expect(screen.queryByText('Your passwords could not be loaded.')).not.toBeInTheDocument()
+  })
+
+  test('an entry added before the list arrives is kept', async () => {
+    let arrive
+    api.getPasswords.mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+    api.addPassword.mockImplementation(async (entry) => ({ id: 'c3', ...entry }))
+    const user = userEvent.setup()
+    render(<Manager />)
+    await fillForm(user, newEntry)
+    await user.click(addButton())
+    await screen.findByText('new-user')
+
+    await act(async () => arrive(entries))
+    expect(rows()).toHaveLength(3)
+    expect(row(2).getByText('new-user')).toBeInTheDocument()
+  })
+
   test('a website links to the real site, and other text is not a link', async () => {
     await renderManager()
     expect(row(0).getByRole('link', { name: 'example.com' })).toHaveAttribute('href', 'https://example.com/')
@@ -94,10 +128,10 @@ describe('adding', () => {
 
   test('a short field is reported by name and nothing is sent', async () => {
     const user = await renderManager()
-    await fillForm(user, { ...newEntry, username: 'abc' })
+    await fillForm(user, { ...newEntry, password: 'abc' })
     await user.click(addButton())
 
-    expect(await screen.findByText('Username must be at least 4 characters')).toBeInTheDocument()
+    expect(await screen.findByText('Password must be at least 4 characters')).toBeInTheDocument()
     expect(api.addPassword).not.toHaveBeenCalled()
   })
 

@@ -30,9 +30,13 @@ test('a complete entry passes', () => {
   assert.equal(checkEntry({ ...valid, password: '  a b  ' }), null)
 })
 
+test('a short username is fine, as many sites allow them', () => {
+  assert.equal(checkEntry({ ...valid, username: 'raj' }), null)
+})
+
 test('each short or blank field gets its own message', () => {
   assert.match(checkEntry({ ...valid, site: '  ab ' }), /Website/)
-  assert.match(checkEntry({ ...valid, username: 'abc' }), /Username/)
+  assert.match(checkEntry({ ...valid, username: '   ' }), /Username/)
   assert.match(checkEntry({ ...valid, password: '      ' }), /Password/)
   assert.match(checkEntry({ ...valid, password: 'abc' }), /Password/)
 })

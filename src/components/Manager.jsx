@@ -26,13 +26,33 @@ const Manager = () => {
   })
 
   const [passwordArray, setpasswordArray] = useState([])
+  // 'loading', 'ready' or 'failed', so an unloaded list is never shown as an empty one.
+  const [listStatus, setListStatus] = useState('loading')
 
   // Load saved passwords
-  useEffect(() => {
+  const loadPasswords = () =>
     api.getPasswords()
-      .then(setpasswordArray)
-      .catch((error) => toast.error(error.message))
+      .then((saved) => {
+        // An entry added while the list was on its way may be missing from it.
+        setpasswordArray((current) => [
+          ...saved,
+          ...current.filter((item) => !saved.some(({ id }) => id === item.id)),
+        ])
+        setListStatus('ready')
+      })
+      .catch((error) => {
+        toast.error(error.message)
+        setListStatus('failed')
+      })
+
+  useEffect(() => {
+    loadPasswords()
   }, [])
+
+  const retry = () => {
+    setListStatus('loading')
+    loadPasswords()
+  }
 
   // Copy one value
   const copyValue = async (label, value) => {
@@ -281,7 +301,26 @@ const Manager = () => {
               Your Passwords
             </h2>
 
-            {passwordArray.length === 0 && (
+            {listStatus === 'loading' && (
+              <div className="text-slate-700">
+                Loading your passwords…
+              </div>
+            )}
+
+            {listStatus === 'failed' && (
+              <div className="flex flex-wrap items-center gap-3 pb-4 text-slate-700">
+                Your passwords could not be loaded.
+                <button
+                  type="button"
+                  onClick={retry}
+                  className="cursor-pointer rounded-full border border-indigo-300 bg-white px-4 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {listStatus === 'ready' && passwordArray.length === 0 && (
               <div className="text-slate-700">
                 No passwords to show
               </div>
