@@ -9,8 +9,8 @@ const scrypt = promisify(crypto.scrypt)
 
 const COOKIE = 'passop_session'
 const SESSION_MS = 24 * 60 * 60 * 1000
-const MAX_ATTEMPTS = 5
-const LOCK_MS = 15 * 60 * 1000
+const LOGIN_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }
+const SIGN_UP_WINDOW_MS = 60 * 60 * 1000
 const USERNAME = /^[a-z0-9_.-]{3,30}$/
 const PASSWORD_LENGTH = { min: 8, max: 128 }
 
@@ -51,40 +51,46 @@ async function ensureIndexes({ users, sessions, attempts }) {
   ])
 }
 
-// Counts login attempts per address and username. The counts live in MongoDB, not in memory,
+// Counts attempts under a name: logins per address and username, sign-ups per address. The counts live in MongoDB, not in memory,
 // so every copy of the server shares them: on Vercel each request may reach a different copy,
-// and copies start and stop all the time. Only a hash of the address and username is stored.
-function createLimiter(attempts) {
+// and copies start and stop all the time. Only a hash of the name is stored.
+function createLimiter(attempts, { max, windowMs }) {
   return {
     // Counts the attempt before the password is checked, so parallel guesses are all counted.
     // Resolves to the seconds to wait, or 0 if the attempt may go ahead.
     async take(id) {
       const now = new Date()
       const counting = { $gt: ['$resetAt', now] }
-      // One atomic update: add 1 to a count that is still running, or start a new
-      // 15-minute count. Parallel requests therefore never read the same old number.
+      // One atomic update: add 1 to a count that is still running, or start a new one. Parallel requests therefore never read the same old number.
       const entry = await attempts.findOneAndUpdate(
         { _id: hashToken(id) },
         [{
           $set: {
             count: { $cond: [counting, { $add: ['$count', 1] }, 1] },
-            resetAt: { $cond: [counting, '$resetAt', new Date(now.getTime() + LOCK_MS)] },
+            resetAt: { $cond: [counting, '$resetAt', new Date(now.getTime() + windowMs)] },
           },
         }],
         { upsert: true, returnDocument: 'after' },
       )
-      return entry.count > MAX_ATTEMPTS ? Math.ceil((entry.resetAt - now) / 1000) : 0
+      return entry.count > max ? Math.ceil((entry.resetAt - now) / 1000) : 0
     },
     clear: (id) => attempts.deleteOne({ _id: hashToken(id) }),
   }
 }
 
-function createAuth({ users, sessions, attempts, secureCookie = false }) {
+function createAuth({ users, sessions, attempts, secureCookie = false, signUpLimit = 20 }) {
   const router = express.Router()
-  const limiter = createLimiter(attempts)
+  const limiter = createLimiter(attempts, LOGIN_LIMIT)
+  const signUps = createLimiter(attempts, { max: signUpLimit, windowMs: SIGN_UP_WINDOW_MS })
   const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: secureCookie, path: '/' }
   // Checked when the username does not exist, so both cases take about as long.
   const dummyHash = hashPassword(crypto.randomBytes(16).toString('hex'))
+
+  // Answers a request that went over a limit.
+  const tooMany = (res, what, wait) => {
+    res.set('Retry-After', String(wait))
+    res.status(429).json({ message: `Too many ${what}. Try again in ${Math.ceil(wait / 60)} minutes.` })
+  }
 
   const credentials = (body) => {
     const { username, password } = body || {}
@@ -128,6 +134,11 @@ function createAuth({ users, sessions, attempts, secureCookie = false }) {
       })
     }
 
+    // Each new account costs a slow password hash and stays in the database, so one address
+    // cannot create them without end. Counted only once the input is valid.
+    const wait = await signUps.take(`sign-up ${req.ip}`)
+    if (wait) return tooMany(res, 'new accounts from this address', wait)
+
     const user = { username: input.username, passwordHash: await hashPassword(input.password) }
     try {
       await users.insertOne(user) // adds _id to the object
@@ -148,12 +159,7 @@ function createAuth({ users, sessions, attempts, secureCookie = false }) {
 
     const attemptId = `${req.ip} ${input.username}`
     const wait = await limiter.take(attemptId)
-    if (wait) {
-      res.set('Retry-After', String(wait))
-      return res.status(429).json({
-        message: `Too many attempts. Try again in ${Math.ceil(wait / 60)} minutes.`,
-      })
-    }
+    if (wait) return tooMany(res, 'attempts', wait)
 
     const user = await users.findOne({ username: input.username })
     const matches = await verifyPassword(input.password, user ? user.passwordHash : await dummyHash)

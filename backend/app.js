@@ -17,10 +17,13 @@ function createApp({
   allowedOrigins,
   secureCookie = false,
   trustProxy = false,
+  signUpLimit, // new accounts per address per hour
   staticDir,
 }) {
   const app = express()
-  const { router: authRouter, requireAuth } = createAuth({ users, sessions, attempts, secureCookie })
+  const { router: authRouter, requireAuth } = createAuth({
+    users, sessions, attempts, secureCookie, signUpLimit,
+  })
 
   app.disable('x-powered-by')
   // Behind a host's proxy, read the visitor's real address so login limits apply per visitor.

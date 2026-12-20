@@ -1,5 +1,6 @@
 const FIELDS = ['site', 'username', 'password']
-const MIN_LENGTH = 4
+// Usernames can be as short as the other site allows.
+const MIN_LENGTH = { site: 4, username: 1, password: 4 }
 const MAX_LENGTH = { site: 2000, username: 200, password: 200 }
 
 // Returns { text } with the value to store, or { error }.
@@ -9,8 +10,9 @@ function validateField(field, raw) {
   // Spaces can be part of a password, so only the other fields are trimmed.
   const text = field === 'password' ? raw : raw.trim()
 
-  if (text.trim().length === 0 || text.length < MIN_LENGTH) {
-    return { error: `${field} must be at least ${MIN_LENGTH} characters` }
+  if (text.trim().length === 0 && MIN_LENGTH[field] === 1) return { error: `${field} is required` }
+  if (text.trim().length === 0 || text.length < MIN_LENGTH[field]) {
+    return { error: `${field} must be at least ${MIN_LENGTH[field]} characters` }
   }
   if (text.length > MAX_LENGTH[field]) {
     return { error: `${field} must be at most ${MAX_LENGTH[field]} characters` }
